@@ -1,5 +1,5 @@
-import et from 'elementtree';
 import { Metadata } from '../types';
+import { buildXml } from './xml';
 
 interface BuildMetadataOptions {
     dlnaFeatures?: string;
@@ -11,94 +11,97 @@ interface BuildMetadataOutput {
     metadata: Metadata;
 }
 
+const OBJECT_CLASSES: Record<NonNullable<Metadata['type']>, string> = {
+    audio: 'object.item.audioItem.musicTrack',
+    video: 'object.item.videoItem.movie',
+    image: 'object.item.imageItem.photo'
+};
+
 export const buildMetadata = (
     url: string,
-    metadata: Metadata | null,
+    metadata: Metadata | null | undefined,
     options?: BuildMetadataOptions
 ): BuildMetadataOutput => {
-    const dlnaFeatures = options.dlnaFeatures ?? '*';
-    const contentType = options.contentType ?? 'video/mpeg'; // Default to something generic
+    const dlnaFeatures = options?.dlnaFeatures ?? '*';
+    const contentType = options?.contentType ?? 'video/mpeg';
     const protocolInfo = 'http-get:*:' + contentType + ':' + dlnaFeatures;
 
-    metadata ?? {};
-    metadata.url = url;
-    metadata.protocolInfo = protocolInfo;
-
-    const didl = et.Element('DIDL-Lite');
-    didl.set('xmlns', 'urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/');
-    didl.set('xmlns:dc', 'http://purl.org/dc/elements/1.1/');
-    didl.set('xmlns:upnp', 'urn:schemas-upnp-org:metadata-1-0/upnp/');
-    didl.set('xmlns:sec', 'http://www.sec.co.kr/');
-
-    const item = et.SubElement(didl, 'item');
-    item.set('id', '0');
-    item.set('parentID', '-1');
-    item.set('restricted', 'false');
-
-    const OBJECT_CLASSES = {
-        audio: 'object.item.audioItem.musicTrack',
-        video: 'object.item.videoItem.movie',
-        image: 'object.item.imageItem.photo'
+    const resolved: Metadata = {
+        ...(metadata ?? {}),
+        url,
+        protocolInfo
     };
 
-    if (metadata.type) {
-        const klass = et.SubElement(item, 'upnp:class');
-        klass.text = OBJECT_CLASSES[metadata.type];
+    const item: Record<string, unknown> = {
+        '@_id': '0',
+        '@_parentID': '-1',
+        '@_restricted': 'false'
+    };
+
+    if (resolved.type) {
+        item['upnp:class'] = OBJECT_CLASSES[resolved.type];
     }
 
-    if (metadata.title) {
-        const title = et.SubElement(item, 'dc:title');
-        title.text = metadata.title;
+    if (resolved.title) {
+        item['dc:title'] = resolved.title;
     }
 
-    if (metadata.creator) {
-        const creator = et.SubElement(item, 'dc:creator');
-        creator.text = metadata.creator;
+    if (resolved.creator) {
+        item['dc:creator'] = resolved.creator;
     }
 
-    if (metadata.artist) {
-        const artist = et.SubElement(item, 'upnp:artist');
-        artist.text = metadata.artist;
+    if (resolved.artist) {
+        item['upnp:artist'] = resolved.artist;
     }
 
-    if (metadata.album) {
-        const album = et.SubElement(item, 'upnp:album');
-        album.text = metadata.album;
+    if (resolved.album) {
+        item['upnp:album'] = resolved.album;
     }
 
-    if (metadata.albumArtURI) {
-        const albumArtURI = et.SubElement(item, 'upnp:albumArtURI');
-        albumArtURI.text = metadata.albumArtURI;
+    if (resolved.albumArtURI) {
+        item['upnp:albumArtURI'] = resolved.albumArtURI;
     }
 
-    if (metadata.genre) {
-        const genre = et.SubElement(item, 'upnp:genre');
-        genre.text = metadata.genre;
+    if (resolved.genre) {
+        item['upnp:genre'] = resolved.genre;
     }
 
-    if (metadata.url && metadata.protocolInfo) {
-        const res = et.SubElement(item, 'res');
-        res.set('protocolInfo', metadata.protocolInfo);
-        res.text = metadata.url;
+    const resources: Record<string, unknown>[] = [];
+    if (resolved.url && resolved.protocolInfo) {
+        resources.push({
+            '@_protocolInfo': resolved.protocolInfo,
+            '#text': resolved.url
+        });
     }
 
-    if (metadata.subtitlesUrl) {
-        const captionInfo = et.SubElement(item, 'sec:CaptionInfo');
-        captionInfo.set('sec:type', 'srt');
-        captionInfo.text = metadata.subtitlesUrl;
-
-        const captionInfoEx = et.SubElement(item, 'sec:CaptionInfoEx');
-        captionInfoEx.set('sec:type', 'srt');
-        captionInfoEx.text = metadata.subtitlesUrl;
-
-        // Create a second `res` for the subtitles
-        const res = et.SubElement(item, 'res');
-        res.set('protocolInfo', 'http-get:*:text/srt:*');
-        res.text = metadata.subtitlesUrl;
+    if (resolved.subtitlesUrl) {
+        item['sec:CaptionInfo'] = {
+            '@_sec:type': 'srt',
+            '#text': resolved.subtitlesUrl
+        };
+        item['sec:CaptionInfoEx'] = {
+            '@_sec:type': 'srt',
+            '#text': resolved.subtitlesUrl
+        };
+        resources.push({
+            '@_protocolInfo': 'http-get:*:text/srt:*',
+            '#text': resolved.subtitlesUrl
+        });
     }
 
-    const doc = new et.ElementTree(didl);
-    const xml = doc.write({ xml_declaration: false });
+    if (resources.length === 1) {
+        item.res = resources[0];
+    } else if (resources.length > 1) {
+        item.res = resources;
+    }
 
-    return { metadata, xml };
+    const xml = buildXml('DIDL-Lite', {
+        '@_xmlns': 'urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/',
+        '@_xmlns:dc': 'http://purl.org/dc/elements/1.1/',
+        '@_xmlns:upnp': 'urn:schemas-upnp-org:metadata-1-0/upnp/',
+        '@_xmlns:sec': 'http://www.sec.co.kr/',
+        item
+    });
+
+    return { metadata: resolved, xml };
 };

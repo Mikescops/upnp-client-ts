@@ -4,7 +4,8 @@ import { MediaEvents, MediaRendererOptions, Protocol, UpnpClientResponse, UpnpEv
 import { buildMetadata } from './utils/builders';
 import { parseTime, formatTime } from './utils/time';
 
-const MEDIA_EVENTS = ['status', 'loading', 'playing', 'paused', 'stopped', 'speedChanged'];
+const MEDIA_EVENTS: MediaEvents[] = ['status', 'loading', 'playing', 'paused', 'stopped', 'nomedia', 'speedChanged'];
+const RENDERING_CONTROL_INSTANCE_ID = 0;
 
 export class UpnpMediaRendererClient extends UpnpDeviceClient {
     instanceId: number;
@@ -13,10 +14,8 @@ export class UpnpMediaRendererClient extends UpnpDeviceClient {
         super(url);
         this.instanceId = 0;
 
-        // Subscribe / unsubscribe from AVTransport depending
-        // on relevant registered / removed event listeners.
         let refs = 0;
-        let receivedState;
+        let receivedState = false;
 
         this.addListener('newListener', (eventName: MediaEvents) => {
             if (MEDIA_EVENTS.indexOf(eventName) === -1) {
@@ -33,7 +32,9 @@ export class UpnpMediaRendererClient extends UpnpDeviceClient {
             if (MEDIA_EVENTS.indexOf(eventName) === -1) {
                 return;
             }
-            refs--;
+            if (refs > 0) {
+                refs--;
+            }
             if (refs === 0) {
                 void this.unsubscribe('AVTransport', onstatus);
             }
@@ -43,8 +44,6 @@ export class UpnpMediaRendererClient extends UpnpDeviceClient {
             this.emit('status', event);
 
             if (!receivedState) {
-                // Starting from here we only want state updates.
-                // As the first received event is the full service state, we ignore it.
                 receivedState = true;
                 return;
             }
@@ -76,8 +75,8 @@ export class UpnpMediaRendererClient extends UpnpDeviceClient {
     }
 
     callAVTransport = (actionName: string, params: Record<string, string | number>) =>
-        this.callAction('AVTransport', actionName, params).catch((error) => {
-            if (error instanceof UpnpError && error.extra.errorCode) {
+        this.callAction('AVTransport', actionName, params).catch((error: unknown) => {
+            if (error instanceof UpnpError && error.extra.errorCode !== undefined) {
                 throw new AVTransportError(error.extra.errorCode);
             }
             throw error;
@@ -85,23 +84,23 @@ export class UpnpMediaRendererClient extends UpnpDeviceClient {
 
     getSupportedProtocols = async (): Promise<Protocol[]> => {
         const response = await this.callAction('ConnectionManager', 'GetProtocolInfo', {});
+        const sink = response.Sink ?? '';
+        if (!sink) {
+            return [];
+        }
 
-        //
-        // Here we leave off the `Source` field as we're hopefuly dealing with a Sink-only device.
-        //
-        const lines = response.Sink.split(',');
-
-        const protocols = lines.map((line) => {
-            const tmp = line.split(':');
-            return {
-                protocol: tmp[0],
-                network: tmp[1],
-                contentFormat: tmp[2],
-                additionalInfo: tmp[3]
-            };
-        });
-
-        return protocols;
+        return sink
+            .split(',')
+            .filter(Boolean)
+            .map((line) => {
+                const [protocol = '', network = '', contentFormat = '', ...rest] = line.split(':');
+                return {
+                    protocol,
+                    network,
+                    contentFormat,
+                    additionalInfo: rest.join(':')
+                };
+            });
     };
 
     getPosition = async (): Promise<number> => {
@@ -109,7 +108,7 @@ export class UpnpMediaRendererClient extends UpnpDeviceClient {
             InstanceID: this.instanceId
         });
 
-        return parseTime(response.RelCount);
+        return parseTime(response.RelTime);
     };
 
     getPositionInfo = (): Promise<UpnpClientResponse> => {
@@ -126,18 +125,18 @@ export class UpnpMediaRendererClient extends UpnpDeviceClient {
         return this.callAVTransport('GetMediaInfo', { InstanceID: this.instanceId });
     };
 
-    load = async (url: string, options: MediaRendererOptions): Promise<UpnpClientResponse> => {
+    load = async (url: string, options: MediaRendererOptions = {}): Promise<UpnpClientResponse> => {
         const metadata = buildMetadata(url, options.metadata, options);
 
         const paramsPrepareForConnection = {
-            RemoteProtocolInfo: metadata.metadata.protocolInfo,
+            RemoteProtocolInfo: metadata.metadata.protocolInfo ?? '',
             PeerConnectionManager: null,
             PeerConnectionID: -1,
             Direction: 'Input'
         };
 
         await this.callAction('ConnectionManager', 'PrepareForConnection', paramsPrepareForConnection)
-            .catch((error) => {
+            .catch((error: unknown) => {
                 if (error instanceof UpnpError && error.code !== 'ENOACTION') {
                     throw error;
                 }
@@ -163,11 +162,7 @@ export class UpnpMediaRendererClient extends UpnpDeviceClient {
         return response;
     };
 
-    loadNext = (url: string, options: MediaRendererOptions): Promise<UpnpClientResponse> => {
-        if (!this.listening) {
-            throw new Error('No media was loaded first, use load method.');
-        }
-
+    loadNext = (url: string, options: MediaRendererOptions = {}): Promise<UpnpClientResponse> => {
         const params = {
             InstanceID: this.instanceId,
             NextURI: url,
@@ -213,15 +208,15 @@ export class UpnpMediaRendererClient extends UpnpDeviceClient {
 
     getVolume = async (): Promise<number> => {
         const response = await this.callAction('RenderingControl', 'GetVolume', {
-            InstanceID: this.instanceId,
+            InstanceID: RENDERING_CONTROL_INSTANCE_ID,
             Channel: 'Master'
         });
-        return parseInt(response.CurrentVolume);
+        return parseInt(response.CurrentVolume, 10);
     };
 
     setVolume = async (volume: number): Promise<void> => {
         const params = {
-            InstanceID: this.instanceId,
+            InstanceID: RENDERING_CONTROL_INSTANCE_ID,
             Channel: 'Master',
             DesiredVolume: volume
         };

@@ -1,11 +1,14 @@
-import et from 'elementtree';
+import { XmlNode } from './xml';
 
-export const extractFields = <T>(node: et.Element, fields: string[]): T => {
-    const data = {};
+export const extractFields = <T>(node: XmlNode | null, fields: string[]): T => {
+    const data: Record<string, string> = {};
+    if (!node) {
+        return data as T;
+    }
     fields.forEach((field) => {
         const value = node.findtext('./' + field);
-        if (typeof value !== 'undefined') {
-            data[field] = value.toString();
+        if (value !== null && value !== undefined) {
+            data[field] = value;
         }
     });
     return data as T;

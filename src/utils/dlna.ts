@@ -1,11 +1,12 @@
 /** Convert flag byte codes to a final flags string */
 const toDlnaFlagString = (flags: number) => {
-    return 'DLNA.ORG_FLAGS=' + flags.toString(16) + '000000000000000000000000';
+    const hex = (flags >>> 0).toString(16).toUpperCase().padStart(8, '0');
+    return 'DLNA.ORG_FLAGS=' + hex + '000000000000000000000000';
 };
 
 const flagByteCodes = {
     /** Content source is the clock source during transport */
-    DLNA_ORG_FLAG_SENDER_PACED: 1 << 31,
+    DLNA_ORG_FLAG_SENDER_PACED: 0x80000000,
     /** Limited Operation: time-seek supported */
     DLNA_ORG_FLAG_TIME_BASED_SEEK: 1 << 30,
     /** Limited Operation: byte-seek supported */
@@ -21,8 +22,12 @@ const flagByteCodes = {
     /** Streaming transfer mode supported */
     DLNA_ORG_FLAG_STREAMING_TRANSFER_MODE: 1 << 24,
     /** Interactive transfer mode supported */
+    DLNA_ORG_FLAG_INTERACTIVE_TRANSFER_MODE: 1 << 23,
+    /** @deprecated Use DLNA_ORG_FLAG_INTERACTIVE_TRANSFER_MODE */
     DLNA_ORG_FLAG_INTERACTIVE_TRANSFERT_MODE: 1 << 23,
     /** Background transfer mode supported */
+    DLNA_ORG_FLAG_BACKGROUND_TRANSFER_MODE: 1 << 22,
+    /** @deprecated Use DLNA_ORG_FLAG_BACKGROUND_TRANSFER_MODE */
     DLNA_ORG_FLAG_BACKGROUND_TRANSFERT_MODE: 1 << 22,
     /** No content transfer when paused */
     DLNA_ORG_FLAG_CONNECTION_STALL: 1 << 21,
@@ -34,19 +39,19 @@ const defaultFlags = {
     DLNA_STREAMING_BYTE_BASED_FLAGS: toDlnaFlagString(
         flagByteCodes.DLNA_ORG_FLAG_DLNA_V15 |
             flagByteCodes.DLNA_ORG_FLAG_BYTE_BASED_SEEK |
-            flagByteCodes.DLNA_ORG_FLAG_BACKGROUND_TRANSFERT_MODE |
+            flagByteCodes.DLNA_ORG_FLAG_BACKGROUND_TRANSFER_MODE |
             flagByteCodes.DLNA_ORG_FLAG_STREAMING_TRANSFER_MODE
     ),
     DLNA_STREAMING_TIME_BASED_FLAGS: toDlnaFlagString(
         flagByteCodes.DLNA_ORG_FLAG_DLNA_V15 |
             flagByteCodes.DLNA_ORG_FLAG_TIME_BASED_SEEK |
-            flagByteCodes.DLNA_ORG_FLAG_BACKGROUND_TRANSFERT_MODE |
+            flagByteCodes.DLNA_ORG_FLAG_BACKGROUND_TRANSFER_MODE |
             flagByteCodes.DLNA_ORG_FLAG_STREAMING_TRANSFER_MODE
     ),
     DLNA_ORIGIN_FLAGS: toDlnaFlagString(
         flagByteCodes.DLNA_ORG_FLAG_DLNA_V15 |
             flagByteCodes.DLNA_ORG_FLAG_CONNECTION_STALL |
-            flagByteCodes.DLNA_ORG_FLAG_INTERACTIVE_TRANSFERT_MODE
+            flagByteCodes.DLNA_ORG_FLAG_INTERACTIVE_TRANSFER_MODE
     )
 };
 

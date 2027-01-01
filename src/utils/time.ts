@@ -3,21 +3,24 @@ const pad = (v: number) => {
 };
 
 export const formatTime = (seconds: number): string => {
-    let h = 0;
-    let m = 0;
-    let s = 0;
-    h = Math.floor((seconds - h * 0 - m * 0) / 3600);
-    m = Math.floor((seconds - h * 3600 - m * 0) / 60);
-    s = seconds - h * 3600 - m * 60;
+    const total = Math.max(0, Math.floor(seconds));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
 
     return `${pad(h)}:${pad(m)}:${pad(s)}`;
 };
 
 export const parseTime = (time: string): number => {
-    if (!time) {
+    if (!time || time === 'NOT_IMPLEMENTED') {
         return 0;
     }
 
     const parts = time.split(':').map(Number);
-    return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (parts.length < 2 || parts.some((part) => Number.isNaN(part))) {
+        return 0;
+    }
+
+    const [h = 0, m = 0, s = 0] = parts;
+    return h * 3600 + m * 60 + s;
 };

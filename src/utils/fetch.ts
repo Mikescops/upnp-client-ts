@@ -1,4 +1,8 @@
 import http from 'http';
+import https from 'https';
+
+export const DEFAULT_TIMEOUT_MS = 10_000;
+export const MAX_BODY_BYTES = 1_000_000;
 
 export interface RequestResult {
     statusCode: number;
@@ -6,49 +10,88 @@ export interface RequestResult {
     body: Buffer;
 }
 
-export const fetch = (url: string): Promise<RequestResult> => {
+const clientFor = (urlOrOptions: string | http.RequestOptions) => {
+    if (typeof urlOrOptions === 'string') {
+        return urlOrOptions.startsWith('https:') ? https : http;
+    }
+    return urlOrOptions.protocol === 'https:' ? https : http;
+};
+
+const collectBody = (res: http.IncomingMessage, req: http.ClientRequest): Promise<Buffer> => {
     return new Promise((resolve, reject) => {
-        const req = http.get(url, (res) => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk) => {
-                chunks.push(chunk as Buffer);
-            });
-            res.on('end', () => {
-                resolve({
-                    headers: res.headers,
-                    body: Buffer.concat(chunks),
-                    statusCode: res.statusCode ?? 500
-                });
-            });
-            res.on('error', (error) => {
-                reject(error);
-            });
+        const chunks: Buffer[] = [];
+        let size = 0;
+
+        res.on('data', (chunk: Buffer) => {
+            size += chunk.length;
+            if (size > MAX_BODY_BYTES) {
+                req.destroy(new Error('Response too large'));
+                reject(new Error('Response too large'));
+                return;
+            }
+            chunks.push(chunk);
         });
-        req.on('error', (error) => {
+        res.on('end', () => {
+            resolve(Buffer.concat(chunks));
+        });
+        res.on('error', (error) => {
             reject(error);
         });
     });
 };
 
+const withTimeout = (req: http.ClientRequest, timeoutMs: number) => {
+    req.setTimeout(timeoutMs, () => {
+        req.destroy(new Error('Request timed out'));
+    });
+};
+
+export const fetch = async (url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<RequestResult> => {
+    const result = await new Promise<RequestResult>((resolve, reject) => {
+        const req = clientFor(url).get(url, (res) => {
+            collectBody(res, req)
+                .then((body) => {
+                    resolve({
+                        headers: res.headers,
+                        body,
+                        statusCode: res.statusCode ?? 500
+                    });
+                })
+                .catch(reject);
+        });
+        withTimeout(req, timeoutMs);
+        req.on('error', (error) => {
+            reject(error);
+        });
+    });
+
+    if (result.statusCode < 200 || result.statusCode >= 300) {
+        throw new Error(`HTTP ${result.statusCode} fetching ${url}`);
+    }
+
+    return result;
+};
+
 export const doRequest = (params: {
     requestOptions: http.RequestOptions;
     bodyString: string | null;
+    timeoutMs?: number;
 }): Promise<RequestResult> => {
-    const { requestOptions, bodyString } = params;
+    const { requestOptions, bodyString, timeoutMs = DEFAULT_TIMEOUT_MS } = params;
 
     return new Promise((resolve, reject) => {
-        const req = http.request(requestOptions, (res) => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk) => {
-                chunks.push(chunk as Buffer);
-            });
-            res.on('end', () => {
-                resolve({ headers: res.headers, body: Buffer.concat(chunks), statusCode: res.statusCode ?? 500 });
-            });
-            res.on('error', (error) => {
-                reject(error);
-            });
+        const req = clientFor(requestOptions).request(requestOptions, (res) => {
+            collectBody(res, req)
+                .then((body) => {
+                    resolve({
+                        headers: res.headers,
+                        body,
+                        statusCode: res.statusCode ?? 500
+                    });
+                })
+                .catch(reject);
         });
+        withTimeout(req, timeoutMs);
         req.on('error', (error) => {
             reject(error);
         });
