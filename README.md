@@ -8,9 +8,12 @@
 
 A modern UPNP client made in Typescript. Compatible with both ESM and CommonJS.
 
--   UpnpDeviceClient: to connect to any UPNP devices
--   UpnpMediaRendererClient: to play medias on UPNP devices
--   also includes DLNA helpers
+- UpnpDeviceClient: to connect to any UPNP devices
+- UpnpMediaRendererClient: to play medias on UPNP devices
+- SSDP discovery for UPnP and DLNA MediaRenderers
+- DLNA DMC interoperability helpers (protocolInfo, HTTP content-feature headers)
+
+This library implements DLNA Digital Media Controller **interop** so apps can play to certified DMRs. It is **not** a DLNA Certified product and does not grant the Certified logo.
 
 Requires Node.js 22.12 or later.
 
@@ -19,6 +22,20 @@ Requires Node.js 22.12 or later.
 ```bash
 $ npm install upnp-client-ts
 ```
+
+## Discover MediaRenderers (SSDP)
+
+```ts
+import { discoverMediaRenderers, UpnpMediaRendererClient } from 'upnp-client-ts';
+
+const devices = await discoverMediaRenderers({ timeoutMs: 4000 });
+for (const device of devices) {
+    console.log(device.location, device.server, device.isDlnaDmr);
+    const client = new UpnpMediaRendererClient(device.location);
+}
+```
+
+`discoverMediaRenderers` sends DMC-style `M-SEARCH` (`MAN`, `MX`, `USER-AGENT`) for both `urn:schemas-upnp-org:device:MediaRenderer:1` and `urn:schemas-dlna-org:device:MediaRenderer:1`, listens for `NOTIFY` alive/byebye during the window, then fetches each description to attach `X_DLNADOC` / `X_DLNACAP`.
 
 ## Usage of UpnpDeviceClient
 
@@ -54,19 +71,21 @@ await client.unsubscribe('AVTransport', listener);
 ## Usage of UpnpMediaRendererClient
 
 ```ts
-import { UpnpMediaRendererClient, dlnaHelpers } from 'upnp-client-ts';
+import { UpnpMediaRendererClient, buildDlnaFourthField, DLNA_ORG_PN, dlnaHelpers } from 'upnp-client-ts';
 
 const client = new UpnpMediaRendererClient('http://192.168.1.50:54380/MediaRenderer_HT-A9.xml');
 
-const dlnaContentFeatures =
-    `${dlnaHelpers.getDlnaSeekModeFeature('range')};` +
-    `${dlnaHelpers.getDlnaTranscodeFeature(false)};` +
-    `${dlnaHelpers.defaultFlags.DLNA_STREAMING_TIME_BASED_FLAGS}`;
+const dlnaFeatures = buildDlnaFourthField({
+    pn: DLNA_ORG_PN.FLAC,
+    seekMode: 'range',
+    transcode: false,
+    flags: dlnaHelpers.defaultFlags.DLNA_STREAMING_TIME_BASED_FLAGS
+});
 
 const options = {
     autoplay: true,
     contentType: 'audio/flac',
-    dlnaFeatures: dlnaContentFeatures,
+    dlnaFeatures,
     metadata: {
         title: 'My song',
         creator: 'My creator',
@@ -99,17 +118,51 @@ const response = await client.callAVTransport('YourCustomAVTransportCall', {
 });
 ```
 
-## Usage of dlnaHelpers
+## Usage of DLNA helpers
 
-You can generate DLNA flags and features thanks to the provided helpers, for instance:
+`load()` matches your `protocolInfo` against the renderer Sink unless you pass `skipProtocolMatch: true`.
 
 ```ts
-import { dlnaHelpers } from 'upnp-client-ts';
+import { buildDlnaFourthField, DLNA_ORG_PN, matchesSink } from 'upnp-client-ts';
 
-const dlnaContentFeatures =
-    `${dlnaHelpers.getDlnaSeekModeFeature('range')};` +
-    `${dlnaHelpers.getDlnaTranscodeFeature(false)};` +
-    `${dlnaHelpers.defaultFlags.DLNA_STREAMING_TIME_BASED_FLAGS}`;
+const protocolInfo = `http-get:*:audio/flac:${buildDlnaFourthField({ pn: DLNA_ORG_PN.FLAC, seekMode: 'range' })}`;
+const sink = await client.getSupportedProtocols();
+if (!matchesSink(protocolInfo, sink)) {
+    throw new Error('This renderer cannot play that stream');
+}
+```
+
+Certified DMRs often refuse `SetAVTransportURI` unless **your** HTTP media server answers DLNA headers. Range / `TimeSeekRange.dlna.org` handling stays in the app’s file server.
+
+```ts
+import { buildDlnaMediaHeaders, wantsDlnaContentFeatures } from 'upnp-client-ts';
+import { createServer } from 'http';
+
+createServer((req, res) => {
+    const headers = buildDlnaMediaHeaders({
+        protocolInfo: 'http-get:*:audio/flac:DLNA.ORG_PN=FLAC:DLNA.ORG_OP=01:DLNA.ORG_CI=0',
+        transferMode: 'Streaming',
+        contentType: 'audio/flac'
+    });
+    if (wantsDlnaContentFeatures(req.headers)) {
+        res.writeHead(200, headers);
+        res.end();
+        return;
+    }
+    res.writeHead(200, headers);
+    // stream the file, honoring Range if you advertised DLNA.ORG_OP=01
+}).listen(8000);
+```
+
+This is DLNA-interop, not a Certified logo.
+
+## Demo: Sony HT-A9
+
+A complete play-to-speaker example (SSDP, DLNA HTTP headers, DIDL) lives in [`demo/`](demo/README.md).
+
+```bash
+npm run build
+node demo/play-to-hta9.mjs /path/to/track.flac
 ```
 
 ## Tips and tricks

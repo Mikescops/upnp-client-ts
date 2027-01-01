@@ -59,6 +59,29 @@ const DEFAULT_SOAP: Record<string, Record<string, string>> = {
         CurrentTransportState: 'STOPPED',
         CurrentTransportStatus: 'OK',
         CurrentSpeed: '1'
+    },
+    GetDeviceCapabilities: {
+        PlayMedia: 'NETWORK',
+        RecMedia: 'NOT_IMPLEMENTED',
+        RecQualityModes: 'NOT_IMPLEMENTED'
+    },
+    GetTransportSettings: { PlayMode: 'NORMAL', RecQualityMode: 'NOT_IMPLEMENTED' },
+    GetCurrentTransportActions: { Actions: 'Play,Pause,Stop,Seek,Next,Previous' },
+    GetMute: { CurrentMute: '0' },
+    GetVolumeDB: { CurrentVolume: '-1000' },
+    GetVolumeDBRange: { MinValue: '-15360', MaxValue: '0' },
+    GetLoudness: { CurrentLoudness: '0' },
+    ListPresets: { CurrentPresetNameList: 'FactoryDefaults' },
+    PrepareForConnection: { ConnectionID: '1', AVTransportID: '0', RcsID: '0' },
+    GetCurrentConnectionIDs: { ConnectionIDs: '0' },
+    GetCurrentConnectionInfo: {
+        RcsID: '0',
+        AVTransportID: '0',
+        ProtocolInfo: 'http-get:*:audio/mpeg:*',
+        PeerConnectionManager: '',
+        PeerConnectionID: '-1',
+        Direction: 'Input',
+        Status: 'OK'
     }
 };
 

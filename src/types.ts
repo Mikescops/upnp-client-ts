@@ -25,6 +25,10 @@ export interface DeviceDescription {
     modelNumber: string;
     modelDescription: string;
     UDN: string;
+    URLBase?: string;
+    dlnaDocs: string[];
+    dlnaCaps: string[];
+    isDlnaDmr: boolean;
 }
 
 export interface Action {
@@ -63,7 +67,16 @@ export type UpnpClientResponse = Record<string, string>;
 
 export type Listener = (event: UpnpEvent) => void;
 
-export type MediaEvents = 'status' | 'loading' | 'playing' | 'paused' | 'stopped' | 'nomedia' | 'speedChanged';
+export type MediaEvents =
+    | 'status'
+    | 'loading'
+    | 'playing'
+    | 'paused'
+    | 'stopped'
+    | 'nomedia'
+    | 'speedChanged'
+    | 'recording'
+    | 'pausedRecording';
 
 export interface Metadata {
     title?: string;
@@ -76,6 +89,20 @@ export interface Metadata {
     genre?: string;
     subtitlesUrl?: string;
     protocolInfo?: string;
+    duration?: string | number;
+    size?: number;
+    bitrate?: number;
+    sampleFrequency?: number;
+    nrAudioChannels?: number;
+    resolution?: string;
+}
+
+export interface DlnaAdditionalInfo {
+    pn?: string;
+    op?: string;
+    ci?: string;
+    ps?: string;
+    flags?: string;
 }
 
 export interface Protocol {
@@ -83,6 +110,7 @@ export interface Protocol {
     network: string;
     contentFormat: string;
     additionalInfo: string;
+    dlna: DlnaAdditionalInfo;
 }
 
 export interface MediaRendererOptions {
@@ -90,4 +118,35 @@ export interface MediaRendererOptions {
     metadata?: Metadata;
     dlnaFeatures?: string;
     contentType?: string;
+    skipProtocolMatch?: boolean;
+}
+
+export type SeekUnit = 'REL_TIME' | 'TRACK_NR' | 'ABS_TIME';
+
+export type PlayMode = 'NORMAL' | 'REPEAT_ONE' | 'REPEAT_ALL' | 'RANDOM' | 'SHUFFLE' | 'INTRO';
+
+export type DlnaTransferMode = 'Streaming' | 'Interactive' | 'Background';
+
+export interface DiscoveredDevice {
+    location: string;
+    usn?: string;
+    server?: string;
+    st?: string;
+    nt?: string;
+    nts?: string;
+    description?: DeviceDescription;
+    dlnaDocs?: string[];
+    dlnaCaps?: string[];
+    isDlnaDmr?: boolean;
+}
+
+export interface DiscoverMediaRenderersOptions {
+    timeoutMs?: number;
+    st?: string | string[];
+    mx?: number;
+}
+
+export interface VolumeDbRange {
+    min: number;
+    max: number;
 }

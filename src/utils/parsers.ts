@@ -1,8 +1,20 @@
 import { ActionArgument, DeviceDescription, Icon, Service, ServiceDescription, UpnpEvent } from '../types';
 import { buildAbsoluteUrl, extractBaseUrl, extractFields } from './helpers';
-import { parseXml } from './xml';
+import { parseXml, XmlNode } from './xml';
 
 const SUBSCRIPTION_TIMEOUT_FALLBACK = 300;
+
+const collectTexts = (node: XmlNode | null, path: string): string[] => {
+    if (!node) {
+        return [];
+    }
+    return node
+        .findall(path)
+        .map((child) => child.text.trim())
+        .filter(Boolean);
+};
+
+const unique = (values: string[]): string[] => [...new Set(values)];
 
 export const parseEvents = (eventsBuffer: Buffer): UpnpEvent[] => {
     const events: UpnpEvent[] = [];
@@ -47,8 +59,9 @@ export const parseTimeout = (header: string | undefined, fallback = SUBSCRIPTION
 
 export const parseDeviceDescription = (xml: string, url: string): DeviceDescription => {
     const doc = parseXml(xml);
+    const deviceNode = doc.find('./device');
 
-    const fields = extractFields<Partial<Omit<DeviceDescription, 'icons' | 'services'>>>(doc.find('./device'), [
+    const fields = extractFields<Partial<Omit<DeviceDescription, 'icons' | 'services'>>>(deviceNode, [
         'deviceType',
         'friendlyName',
         'manufacturer',
@@ -59,6 +72,17 @@ export const parseDeviceDescription = (xml: string, url: string): DeviceDescript
         'UDN'
     ]);
 
+    const urlBase = doc.findtext('./URLBase')?.trim() || undefined;
+    const dlnaDocs = unique([...collectTexts(doc, './X_DLNADOC'), ...collectTexts(deviceNode, './X_DLNADOC')]);
+    const dlnaCaps = unique(
+        [...collectTexts(doc, './X_DLNACAP'), ...collectTexts(deviceNode, './X_DLNACAP')].flatMap((value) =>
+            value
+                .split(',')
+                .map((cap) => cap.trim())
+                .filter(Boolean)
+        )
+    );
+
     const desc: DeviceDescription = {
         deviceType: fields.deviceType ?? '',
         friendlyName: fields.friendlyName ?? '',
@@ -68,6 +92,10 @@ export const parseDeviceDescription = (xml: string, url: string): DeviceDescript
         modelNumber: fields.modelNumber ?? '',
         modelDescription: fields.modelDescription ?? '',
         UDN: fields.UDN ?? '',
+        URLBase: urlBase,
+        dlnaDocs,
+        dlnaCaps,
+        isDlnaDmr: dlnaDocs.some((docValue) => /DMR/i.test(docValue)),
         icons: [],
         services: {}
     };
@@ -77,19 +105,27 @@ export const parseDeviceDescription = (xml: string, url: string): DeviceDescript
         return extractFields<Icon>(icon, ['mimetype', 'width', 'height', 'depth', 'url']);
     });
 
-    const serviceNodes = doc.findall('./device/serviceList/service');
-    serviceNodes.forEach((service) => {
-        const tmp = extractFields<Service>(service, [
-            'serviceType',
-            'serviceId',
-            'SCPDURL',
-            'controlURL',
-            'eventSubURL'
-        ]);
-        desc.services[tmp.serviceId] = tmp;
+    const addServices = (serviceNodes: XmlNode[]) => {
+        serviceNodes.forEach((service) => {
+            const tmp = extractFields<Service>(service, [
+                'serviceType',
+                'serviceId',
+                'SCPDURL',
+                'controlURL',
+                'eventSubURL'
+            ]);
+            if (tmp.serviceId && !desc.services[tmp.serviceId]) {
+                desc.services[tmp.serviceId] = tmp;
+            }
+        });
+    };
+
+    addServices(doc.findall('./device/serviceList/service'));
+    doc.findall('./device/deviceList/device').forEach((nested) => {
+        addServices(nested.findall('./serviceList/service'));
     });
 
-    const baseUrl = extractBaseUrl(url);
+    const baseUrl = urlBase || extractBaseUrl(url);
 
     desc.icons = desc.icons.map((icon) => ({
         ...icon,
