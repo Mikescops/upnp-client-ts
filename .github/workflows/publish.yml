@@ -4,21 +4,24 @@ on:
     release:
         types: [created]
 
+permissions:
+    contents: read
+    id-token: write
+
 jobs:
     build:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-node@v4
+            - uses: actions/checkout@v5
+            - uses: actions/setup-node@v5
               with:
-                  node-version: '22.x'
+                  node-version: '24.x'
                   registry-url: 'https://registry.npmjs.org'
-                  cache: npm
             - run: npm ci
             - run: npm run lint
             - run: npm test
             - run: npm run build
             - name: Publish package on NPM
-              run: npm publish
+              run: npm publish --access public --provenance
               env:
                   NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
