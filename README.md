@@ -12,6 +12,8 @@ A modern UPNP client made in Typescript. Compatible with both ESM and CommonJS.
 -   UpnpMediaRendererClient: to play medias on UPNP devices
 -   also includes DLNA helpers
 
+Requires Node.js 22.12 or later.
+
 ## Install
 
 ```bash
@@ -21,10 +23,11 @@ $ npm install upnp-client-ts
 ## Usage of UpnpDeviceClient
 
 ```ts
-import upnp from 'upnp-client';
+import { UpnpDeviceClient } from 'upnp-client-ts';
+import type { UpnpEvent } from 'upnp-client-ts';
 
 // Instantiate a client with a device description URL (discovered by SSDP)
-const client = new upnp.UpnpDeviceClient('http://192.168.1.50:4873/foo.xml');
+const client = new UpnpDeviceClient('http://192.168.1.50:4873/foo.xml');
 
 // Get the device description
 const deviceDescription = await client.getDeviceDescription();
@@ -51,14 +54,19 @@ await client.unsubscribe('AVTransport', listener);
 ## Usage of UpnpMediaRendererClient
 
 ```ts
-import upnp from 'upnp-client';
+import { UpnpMediaRendererClient, dlnaHelpers } from 'upnp-client-ts';
 
-const client = new upnp.UpnpMediaRendererClient('http://192.168.1.50:54380/MediaRenderer_HT-A9.xml');
+const client = new UpnpMediaRendererClient('http://192.168.1.50:54380/MediaRenderer_HT-A9.xml');
+
+const dlnaContentFeatures =
+    `${dlnaHelpers.getDlnaSeekModeFeature('range')};` +
+    `${dlnaHelpers.getDlnaTranscodeFeature(false)};` +
+    `${dlnaHelpers.defaultFlags.DLNA_STREAMING_TIME_BASED_FLAGS}`;
 
 const options = {
     autoplay: true,
     contentType: 'audio/flac',
-    dlnaFeatures: dlnaContentFeatures, // see below for dlnaHelpers
+    dlnaFeatures: dlnaContentFeatures,
     metadata: {
         title: 'My song',
         creator: 'My creator',
@@ -96,10 +104,12 @@ const response = await client.callAVTransport('YourCustomAVTransportCall', {
 You can generate DLNA flags and features thanks to the provided helpers, for instance:
 
 ```ts
+import { dlnaHelpers } from 'upnp-client-ts';
+
 const dlnaContentFeatures =
-    `${upnp.dlnaHelpers.getDlnaSeekModeFeature('range')};` +
-    `${upnp.dlnaHelpers.getDlnaTranscodeFeature(false)};` +
-    `${upnp.dlnaHelpers.defaultFlags.DLNA_STREAMING_TIME_BASED_FLAGS}`;
+    `${dlnaHelpers.getDlnaSeekModeFeature('range')};` +
+    `${dlnaHelpers.getDlnaTranscodeFeature(false)};` +
+    `${dlnaHelpers.defaultFlags.DLNA_STREAMING_TIME_BASED_FLAGS}`;
 ```
 
 ## Tips and tricks
@@ -118,6 +128,17 @@ const escapeSpecialChars = (value: string) => {
         .replace(/>/g, '&gt;')
         .replace(/’/g, "'");
 };
+```
+
+## Development
+
+Install dependencies with `npm ci`, then use the local Parcel 2 from this project. A globally installed Parcel 1 (`parcel-bundler`) will fail.
+
+```bash
+npm ci
+npm run lint
+npm test
+npm run build
 ```
 
 ## Debugging

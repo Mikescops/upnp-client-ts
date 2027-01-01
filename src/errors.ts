@@ -10,16 +10,24 @@ export class UpnpError extends Error {
     constructor(code: string, message: string, extra?: ExtraInfoUpnpError) {
         super(`${code}: ${message}`);
 
+        this.name = 'UpnpError';
         this.code = code;
-        this.extra = extra;
+        this.extra = extra ?? {};
     }
 }
 
 export class AVTransportError extends Error {
+    errorCode: number;
+
     constructor(errorCode: number) {
+        const info = AVTransportErrors[errorCode];
         super(
-            `AVTransportError: ${errorCode} - ${AVTransportErrors[errorCode].message} - ${AVTransportErrors[errorCode].description}`
+            info
+                ? `AVTransportError: ${errorCode} - ${info.message} - ${info.description}`
+                : `AVTransportError: ${errorCode} - Unknown error`
         );
+        this.name = 'AVTransportError';
+        this.errorCode = errorCode;
     }
 }
 
@@ -91,7 +99,7 @@ export const AVTransportErrors: AVTransportErrorsList = {
     },
     710: {
         message: 'Seek mode not supported',
-        description: 'The specified seek mode is not supported by the device.'
+        description: 'The specified seek mode is not supported by this device.'
     },
     711: {
         message: 'Illegal seek target',
@@ -100,11 +108,11 @@ export const AVTransportErrors: AVTransportErrorsList = {
     },
     712: {
         message: 'Play mode not supported',
-        description: 'The specified play mode is not supported by the device.'
+        description: 'The specified play mode is not supported by this device.'
     },
     713: {
         message: 'Record quality not supported',
-        description: 'The specified record quality is not supported by the device.'
+        description: 'The specified record quality is not supported by this device.'
     },
     714: {
         message: 'Illegal MIME-type',
@@ -123,7 +131,7 @@ export const AVTransportErrors: AVTransportErrorsList = {
     },
     717: {
         message: 'Play speed not supported',
-        description: 'The specified playback speed is not supported by the AVTransport service.'
+        description: 'The specified playback speed is not supported by this device.'
     },
     718: {
         message: 'Invalid InstanceID',

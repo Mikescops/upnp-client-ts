@@ -38,7 +38,7 @@ export interface ActionArgument {
     relatedStateVariable: string;
 }
 
-interface StateVariable {
+export interface StateVariable {
     dataType: string;
     sendEvents: string;
     allowedValues: string[];
@@ -63,7 +63,7 @@ export type UpnpClientResponse = Record<string, string>;
 
 export type Listener = (event: UpnpEvent) => void;
 
-export type MediaEvents = 'status' | 'loading' | 'playing' | 'paused' | 'stopped' | 'speedChanged';
+export type MediaEvents = 'status' | 'loading' | 'playing' | 'paused' | 'stopped' | 'nomedia' | 'speedChanged';
 
 export interface Metadata {
     title?: string;

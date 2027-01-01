@@ -1,9 +1,13 @@
 import os from 'os';
 
 const pickInterface = (interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]>, family: string) => {
-    for (const i in interfaces) {
-        for (let j = interfaces[i].length - 1; j >= 0; j--) {
-            const face = interfaces[i][j];
+    for (const name of Object.keys(interfaces)) {
+        const faces = interfaces[name];
+        if (!faces) {
+            continue;
+        }
+        for (let j = faces.length - 1; j >= 0; j--) {
+            const face = faces[j];
             const reachable = family === 'IPv4' || face.scopeid === 0;
             if (!face.internal && face.family === family && reachable) {
                 return face.address;
@@ -14,27 +18,33 @@ const pickInterface = (interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]>, famil
 };
 
 const reduceInterfaces = (interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]>, iface: string) => {
-    const ifaces = {};
-    for (const i in interfaces) {
-        if (i === iface) {
-            ifaces[i] = interfaces[i];
-        }
+    const ifaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = {};
+    if (interfaces[iface]) {
+        ifaces[iface] = interfaces[iface];
     }
     return ifaces;
 };
 
 export const ipv4 = (iface?: string) => {
-    let interfaces = os.networkInterfaces();
-    if (iface) {
-        interfaces = reduceInterfaces(interfaces, iface);
+    try {
+        let interfaces = os.networkInterfaces();
+        if (iface) {
+            interfaces = reduceInterfaces(interfaces, iface);
+        }
+        return pickInterface(interfaces, 'IPv4');
+    } catch {
+        return '127.0.0.1';
     }
-    return pickInterface(interfaces, 'IPv4');
 };
 
 export const ipv6 = (iface?: string) => {
-    let interfaces = os.networkInterfaces();
-    if (iface) {
-        interfaces = reduceInterfaces(interfaces, iface);
+    try {
+        let interfaces = os.networkInterfaces();
+        if (iface) {
+            interfaces = reduceInterfaces(interfaces, iface);
+        }
+        return pickInterface(interfaces, 'IPv6');
+    } catch {
+        return '::1';
     }
-    return pickInterface(interfaces, 'IPv6');
 };
