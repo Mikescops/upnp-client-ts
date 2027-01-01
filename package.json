@@ -1,6 +1,6 @@
 {
     "name": "upnp-client-ts",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "A modern UPNP client made in Typescript.",
     "source": "src/index.ts",
     "main": "dist/main.js",
@@ -18,7 +18,8 @@
         "build": "parcel build",
         "lint": "tsc --noEmit && eslint src test",
         "test": "vitest run",
-        "test:watch": "vitest"
+        "test:watch": "vitest",
+        "demo:hta9": "node demo/play-to-hta9.mjs"
     },
     "targets": {
         "module": {

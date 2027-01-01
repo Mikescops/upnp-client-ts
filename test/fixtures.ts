@@ -88,17 +88,90 @@ export const AVTRANSPORT_SCPD = buildScpd({
     GetTransportInfo: {
         inputs: ['InstanceID'],
         outputs: ['CurrentTransportState', 'CurrentTransportStatus', 'CurrentSpeed']
-    }
+    },
+    GetDeviceCapabilities: { inputs: ['InstanceID'], outputs: ['PlayMedia', 'RecMedia', 'RecQualityModes'] },
+    GetTransportSettings: { inputs: ['InstanceID'], outputs: ['PlayMode', 'RecQualityMode'] },
+    GetCurrentTransportActions: { inputs: ['InstanceID'], outputs: ['Actions'] },
+    SetPlayMode: { inputs: ['InstanceID', 'NewPlayMode'] }
 });
 
 export const RENDERING_SCPD = buildScpd({
     GetVolume: { inputs: ['InstanceID', 'Channel'], outputs: ['CurrentVolume'] },
-    SetVolume: { inputs: ['InstanceID', 'Channel', 'DesiredVolume'] }
+    SetVolume: { inputs: ['InstanceID', 'Channel', 'DesiredVolume'] },
+    GetMute: { inputs: ['InstanceID', 'Channel'], outputs: ['CurrentMute'] },
+    SetMute: { inputs: ['InstanceID', 'Channel', 'DesiredMute'] },
+    GetVolumeDB: { inputs: ['InstanceID', 'Channel'], outputs: ['CurrentVolume'] },
+    SetVolumeDB: { inputs: ['InstanceID', 'Channel', 'DesiredVolume'] },
+    GetVolumeDBRange: { inputs: ['InstanceID', 'Channel'], outputs: ['MinValue', 'MaxValue'] },
+    GetLoudness: { inputs: ['InstanceID', 'Channel'], outputs: ['CurrentLoudness'] },
+    SetLoudness: { inputs: ['InstanceID', 'Channel', 'DesiredLoudness'] },
+    ListPresets: { inputs: ['InstanceID'], outputs: ['CurrentPresetNameList'] },
+    SelectPreset: { inputs: ['InstanceID', 'PresetName'] }
 });
 
 export const CONNECTION_SCPD = buildScpd({
-    GetProtocolInfo: { outputs: ['Source', 'Sink'] }
+    GetProtocolInfo: { outputs: ['Source', 'Sink'] },
+    PrepareForConnection: {
+        inputs: ['RemoteProtocolInfo', 'PeerConnectionManager', 'PeerConnectionID', 'Direction'],
+        outputs: ['ConnectionID', 'AVTransportID', 'RcsID']
+    },
+    ConnectionComplete: { inputs: ['ConnectionID'] },
+    GetCurrentConnectionIDs: { outputs: ['ConnectionIDs'] },
+    GetCurrentConnectionInfo: {
+        inputs: ['ConnectionID'],
+        outputs: [
+            'RcsID',
+            'AVTransportID',
+            'ProtocolInfo',
+            'PeerConnectionManager',
+            'PeerConnectionID',
+            'Direction',
+            'Status'
+        ]
+    }
 });
+
+export const DEVICE_DESCRIPTION_DLNA_XML = `<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0" xmlns:dlna="urn:schemas-dlna-org:device-1-0">
+  <URLBase>http://192.168.1.80:1400/</URLBase>
+  <dlna:X_DLNADOC>DMR-1.50</dlna:X_DLNADOC>
+  <device>
+    <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+    <friendlyName>DLNA TV</friendlyName>
+    <manufacturer>Pixelswap</manufacturer>
+    <manufacturerURL>https://pixelswap.fr</manufacturerURL>
+    <modelName>TV</modelName>
+    <modelNumber>1</modelNumber>
+    <modelDescription>A nested DLNA renderer</modelDescription>
+    <UDN>uuid:dlna-tv</UDN>
+    <dlna:X_DLNADOC>DMR-1.50</dlna:X_DLNADOC>
+    <dlna:X_DLNACAP>av-upload,image-upload,audio-upload</dlna:X_DLNACAP>
+    <serviceList>
+      <service>
+        <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+        <serviceId>urn:upnp-org:serviceId:AVTransport</serviceId>
+        <SCPDURL>/AVTransport/scpd.xml</SCPDURL>
+        <controlURL>/AVTransport/control</controlURL>
+        <eventSubURL>/AVTransport/event</eventSubURL>
+      </service>
+    </serviceList>
+    <deviceList>
+      <device>
+        <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+        <friendlyName>Embedded Renderer</friendlyName>
+        <serviceList>
+          <service>
+            <serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType>
+            <serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId>
+            <SCPDURL>/RenderingControl/scpd.xml</SCPDURL>
+            <controlURL>/RenderingControl/control</controlURL>
+            <eventSubURL>/RenderingControl/event</eventSubURL>
+          </service>
+        </serviceList>
+      </device>
+    </deviceList>
+  </device>
+</root>`;
 
 export const SOAP_FAULT_XML = `<?xml version="1.0"?>
 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
@@ -145,6 +218,13 @@ export const LAST_CHANGE_NOTIFY_XML = `<?xml version="1.0"?>
 <e:propertyset xmlns:e="urn:schemas-upnp-org:event-1-0">
   <e:property>
     <LastChange>&lt;Event xmlns="urn:schemas-upnp-org:metadata-1-0/AVT/"&gt;&lt;InstanceID val="0"&gt;&lt;TransportState val="PLAYING"/&gt;&lt;TransportPlaySpeed val="1"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange>
+  </e:property>
+</e:propertyset>`;
+
+export const LAST_CHANGE_RECORDING_XML = `<?xml version="1.0"?>
+<e:propertyset xmlns:e="urn:schemas-upnp-org:event-1-0">
+  <e:property>
+    <LastChange>&lt;Event xmlns="urn:schemas-upnp-org:metadata-1-0/AVT/"&gt;&lt;InstanceID val="0"&gt;&lt;TransportState val="RECORDING"/&gt;&lt;/InstanceID&gt;&lt;/Event&gt;</LastChange>
   </e:property>
 </e:propertyset>`;
 

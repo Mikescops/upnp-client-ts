@@ -48,3 +48,25 @@ export const ipv6 = (iface?: string) => {
         return '::1';
     }
 };
+
+const isIpv4Family = (family: string | number) => family === 'IPv4' || family === 4;
+
+export const listNonInternalIpv4 = (): string[] => {
+    try {
+        const interfaces = os.networkInterfaces();
+        const addresses: string[] = [];
+        for (const faces of Object.values(interfaces)) {
+            if (!faces) {
+                continue;
+            }
+            for (const face of faces) {
+                if (!face.internal && isIpv4Family(face.family)) {
+                    addresses.push(face.address);
+                }
+            }
+        }
+        return addresses.length > 0 ? addresses : ['0.0.0.0'];
+    } catch {
+        return ['0.0.0.0'];
+    }
+};

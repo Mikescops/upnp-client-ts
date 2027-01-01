@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AVTransportError } from '../src/errors';
 import { UpnpMediaRendererClient } from '../src/mediarendererClient';
-import { SOAP_FAULT_UNKNOWN_CODE_XML, SOAP_FAULT_XML } from './fixtures';
+import {
+    LAST_CHANGE_NOTIFY_XML,
+    LAST_CHANGE_RECORDING_XML,
+    SOAP_FAULT_UNKNOWN_CODE_XML,
+    SOAP_FAULT_XML,
+    soapSuccess
+} from './fixtures';
 import { MockDevice, startMockDevice } from './mockDevice';
 
 describe('UpnpMediaRendererClient', () => {
@@ -78,15 +84,113 @@ describe('UpnpMediaRendererClient', () => {
                 protocol: 'http-get',
                 network: '*',
                 contentFormat: 'audio/flac',
-                additionalInfo: 'DLNA.ORG_PN=FLAC:DLNA.ORG_OP=01'
+                additionalInfo: 'DLNA.ORG_PN=FLAC:DLNA.ORG_OP=01',
+                dlna: { pn: 'FLAC', op: '01' }
             },
             {
                 protocol: 'http-get',
                 network: '*',
                 contentFormat: 'audio/mpeg',
-                additionalInfo: 'DLNA.ORG_PN=MP3'
+                additionalInfo: 'DLNA.ORG_PN=MP3',
+                dlna: { pn: 'MP3' }
             }
         ]);
+    });
+
+    it('tracks AVTransport and RenderingControl IDs from PrepareForConnection', async () => {
+        device = await startMockDevice({
+            soapHandler: (action) => {
+                if (action === 'PrepareForConnection') {
+                    return {
+                        statusCode: 200,
+                        xml: soapSuccess(action, { ConnectionID: '9', AVTransportID: '2', RcsID: '3' })
+                    };
+                }
+                return undefined;
+            }
+        });
+        client = new UpnpMediaRendererClient(device.descriptionUrl);
+
+        await client.load('http://127.0.0.1/music.flac', { contentType: 'audio/flac' });
+        expect(client.instanceId).toBe(2);
+        expect(client.rcsId).toBe(3);
+        expect(client.connectionId).toBe(9);
+
+        await client.setVolume(8);
+        await client.setMute(true);
+        expect(device.soapCalls.find((call) => call.action === 'SetVolume')?.instanceId).toBe('3');
+        expect(device.soapCalls.find((call) => call.action === 'SetMute')?.instanceId).toBe('3');
+
+        await client.stop();
+        expect(device.soapCalls.map((call) => call.action)).toContain('ConnectionComplete');
+        expect(client.connectionId).toBeNull();
+    });
+
+    it('refuses load when protocolInfo does not match Sink unless skipped', async () => {
+        device = await startMockDevice();
+        client = new UpnpMediaRendererClient(device.descriptionUrl);
+
+        await expect(client.load('http://127.0.0.1/movie.mp4', { contentType: 'video/mp4' })).rejects.toMatchObject({
+            code: 'EPROTOCOL'
+        });
+        await expect(
+            client.load('http://127.0.0.1/movie.mp4', { contentType: 'video/mp4', skipProtocolMatch: true })
+        ).resolves.toBeTruthy();
+    });
+
+    it('exposes remaining AVTransport, RenderingControl and ConnectionManager helpers', async () => {
+        device = await startMockDevice();
+        client = new UpnpMediaRendererClient(device.descriptionUrl);
+
+        await expect(client.getDeviceCapabilities()).resolves.toMatchObject({ PlayMedia: 'NETWORK' });
+        await expect(client.getTransportSettings()).resolves.toMatchObject({ PlayMode: 'NORMAL' });
+        await expect(client.getCurrentTransportActions()).resolves.toEqual([
+            'Play',
+            'Pause',
+            'Stop',
+            'Seek',
+            'Next',
+            'Previous'
+        ]);
+        await client.setPlayMode('REPEAT_ALL');
+        await client.play(1);
+        await client.seek(2, 'TRACK_NR');
+        await expect(client.getMute()).resolves.toBe(false);
+        await expect(client.getVolumeDB()).resolves.toBe(-1000);
+        await expect(client.getVolumeDBRange()).resolves.toEqual({ min: -15360, max: 0 });
+        await expect(client.getLoudness()).resolves.toBe(false);
+        await expect(client.listPresets()).resolves.toEqual(['FactoryDefaults']);
+        await client.selectPreset('FactoryDefaults');
+        await expect(client.getCurrentConnectionIDs()).resolves.toEqual(['0']);
+        await expect(client.getCurrentConnectionInfo(0)).resolves.toMatchObject({ Direction: 'Input' });
+
+        const seekCall = device.soapCalls.find((call) => call.action === 'Seek');
+        expect(seekCall?.body).toContain('<Unit>TRACK_NR</Unit>');
+        expect(seekCall?.body).toContain('<Target>2</Target>');
+        expect(device.soapCalls.find((call) => call.action === 'SetPlayMode')?.body).toContain('REPEAT_ALL');
+    });
+
+    it('emits recording from LastChange', async () => {
+        device = await startMockDevice();
+        client = new UpnpMediaRendererClient(device.descriptionUrl);
+        const events: string[] = [];
+        client.on('recording', () => events.push('recording'));
+
+        await new Promise<void>((resolve) => {
+            const check = () => {
+                if (client?.listening && (device?.subscriptions.length ?? 0) > 0) {
+                    resolve();
+                    return;
+                }
+                setTimeout(check, 10);
+            };
+            check();
+        });
+
+        const sid = device.subscriptions[0]?.sid ?? '';
+        await device.notify(sid, LAST_CHANGE_NOTIFY_XML);
+        await device.notify(sid, LAST_CHANGE_RECORDING_XML);
+        expect(events).toEqual(['recording']);
     });
 
     it('maps SOAP AVTransport faults and survives unknown codes', async () => {
